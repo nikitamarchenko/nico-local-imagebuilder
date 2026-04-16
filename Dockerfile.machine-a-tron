@@ -1,0 +1,34 @@
+# This should match rust-toolchain.toml
+ARG CONTAINER_BUILD_X86_64
+ARG CONTAINER_RUNTIME_X86_64
+
+FROM $CONTAINER_BUILD_X86_64 AS builder
+
+ARG CI_COMMIT_SHORT_SHA
+ENV CI_COMMIT_SHORT_SHA=$CI_COMMIT_SHORT_SHA
+
+ARG VERSION
+ENV VERSION=$VERSION
+ENV CONTAINER_REPO_ROOT=/carbide
+
+RUN USER=root cargo new --bin carbide
+WORKDIR $CONTAINER_REPO_ROOT
+COPY . ./
+
+RUN <<EOT 
+#!/bin/bash
+set -ex
+export CARGO_MAKE_SKIP_CODECOV="true"
+export SCCACHE_DIR=/sccache
+export RUST_WRAPPER=sccache
+cargo build -p carbide-machine-a-tron --bin machine-a-tron --release --locked
+mkdir -p /carbide/target/bin
+find /carbide/target/release -maxdepth 1 -type f -exec cp -t /carbide/target/bin {} +
+rm -rf /carbide/target/debug
+rm -rf /carbide/target/release
+EOT
+
+# After build, copy the release into the runtime container
+FROM $CONTAINER_RUNTIME_X86_64
+
+COPY --from=builder ["/carbide/target/bin/machine-a-tron", "/carbide/crates/machine-a-tron/templates", "/carbide/crates/bmc-mock/dell_poweredge_r750.tar.gz", "/carbide/crates/bmc-mock/nvidia_dpu.tar.gz", "/opt/machine-a-tron/"]

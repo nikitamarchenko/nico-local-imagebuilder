@@ -1,0 +1,133 @@
+# yaml-language-server: $schema=https://taskfile.dev/schema.json
+
+version: "3"
+
+
+vars: {}
+
+tasks:
+  worktree/add/tag:
+    desc: show repo tags
+    deps:
+      - fetch
+    status:
+      - test -d "{{ .DIR }}"
+    cmds:
+      - >
+        git -C "{{ .NICO_ROOT_REPO_MAIN_DIR }}"
+        worktree add --no-lock -f {{ .DIR }} tags/{{ .TAG }}
+      - >
+        git -C "{{ .DIR }}"
+        show HEAD -q
+
+  internal/build/base/tag:
+    internal: true
+    cmds:
+      - >
+        docker build
+        -f {{ .DIR }}dev/docker/Dockerfile.build-container-x86_64
+        -t {{ .BUILD_IMAGE_TAG }}
+        "{{ .DIR }}"
+      - >
+        docker build
+        -f {{ .DIR }}dev/docker/Dockerfile.runtime-container-x86_64
+        -t {{ .RUNTIME_BASE_IMAGE_TAG }}
+        "{{ .DIR }}"
+
+  internal/push:
+    internal: true
+    cmds:
+      - docker tag {{ .IMG }} {{ .REMOTE_IMG }}
+      - docker push {{ .REMOTE_IMG }}
+
+  build/runtime/tag/*:
+    desc: build runtime image with tag
+    vars:
+      TAG: "{{index .MATCH 0}}"
+      DIR: "{{ .NICO_ROOT_REPO_DIR }}tag-{{ .TAG }}/"
+      BUILD_IMAGE_TAG: "{{ .NICO_BUILD_CONTAINER_IMAGE }}:{{ .TAG }}"
+      RUNTIME_BASE_IMAGE_TAG: "{{ .NICO_RUNTIME_BASE_IMAGE }}:{{ .TAG }}"
+      RUNTIME_IMAGE_TAG: "{{ .NICO_RUNTIME_IMAGE }}:{{ .TAG }}"
+    cmds:
+      - task: worktree/add/tag
+        vars:
+          TAG: "{{ .TAG }}"
+          DIR: "{{ .DIR }}"
+      - task: internal/build/base/tag
+        vars:
+          DIR: "{{ .DIR }}"
+          BUILD_IMAGE_TAG: "{{ .BUILD_IMAGE_TAG }}"
+          RUNTIME_BASE_IMAGE_TAG: "{{ .RUNTIME_BASE_IMAGE_TAG }}"
+      - >
+        docker build
+        -f {{ .DIR }}dev/docker/Dockerfile.release-container-sa-x86_64
+        -t {{ .RUNTIME_IMAGE_TAG }}
+        --build-arg VERSION={{ .TAG }}
+        --build-arg CONTAINER_BUILD_X86_64={{ .BUILD_IMAGE_TAG }}
+        --build-arg CONTAINER_RUNTIME_X86_64={{ .RUNTIME_BASE_IMAGE_TAG }}
+        "{{ .DIR }}"
+
+  push/runtime/tag/*:
+    desc: push runtime image to remote repo
+    vars:
+      TAG: "{{index .MATCH 0}}"  
+    cmds:
+      - task: internal/push
+        vars:
+          IMG: "{{ .NICO_RUNTIME_IMAGE }}:{{ .TAG }}"
+          REMOTE_IMG: "{{ .NICO_RUNTIME_REMOTE_IMAGE }}:{{ .TAG }}"
+      
+  build/machine-a-tron/tag/*:
+    desc: buil machine-a-tron
+    vars:
+      TAG: "{{index .MATCH 0}}"
+      DIR: "{{ .NICO_ROOT_REPO_DIR }}tag-{{ .TAG }}/"
+      BUILD_IMAGE_TAG: "{{ .NICO_BUILD_CONTAINER_IMAGE }}:{{ .TAG }}"
+      RUNTIME_BASE_IMAGE_TAG: "{{ .NICO_RUNTIME_BASE_IMAGE }}:{{ .TAG }}"
+      RUNTIME_BUILD_IMAGE_TAG: "{{ .NICO_RUNTIME_IMAGE }}:{{ .TAG }}"
+    cmds:
+      - task: worktree/add/tag
+        vars:
+          TAG: "{{ .TAG }}"
+          DIR: "{{ .DIR }}"
+      - task: internal/build/base/tag
+        vars:
+          DIR: "{{ .DIR }}"
+          BUILD_IMAGE_TAG: "{{ .BUILD_IMAGE_TAG }}"
+          RUNTIME_BASE_IMAGE_TAG: "{{ .RUNTIME_BASE_IMAGE_TAG }}"
+      - >
+        docker build
+        -f Dockerfile.machine-a-tron
+        -t {{ .NICO_RUNTIME_MACHINE_A_TRON_IMAGE }}:{{ .TAG }}
+        --build-arg VERSION={{ .TAG }}
+        --build-arg CONTAINER_BUILD_X86_64={{ .BUILD_IMAGE_TAG }}
+        --build-arg CONTAINER_RUNTIME_X86_64={{ .RUNTIME_BASE_IMAGE_TAG }}
+        "{{ .DIR }}"
+  
+  push/machine-a-tron/tag/*:
+    desc: push machine-a-tron to remote repo
+    vars:
+      TAG: "{{index .MATCH 0}}"
+    cmds:
+      - task: internal/push
+        vars:
+          IMG: "{{ .NICO_RUNTIME_MACHINE_A_TRON_IMAGE }}:{{ .TAG }}"
+          REMOTE_IMG: "{{ .NICO_RUNTIME_MACHINE_A_TRON_IMAGE_REMOTE_TAG }}:{{ .TAG }}"
+
+  fetch:
+    desc: fetch main repo
+    cmd: git -C "{{ .NICO_ROOT_REPO_MAIN_DIR }}" fetch --tags --all
+
+  tags:
+    desc: show repo tags
+    deps:
+      - fetch
+    cmds:
+      - git -C "{{ .NICO_ROOT_REPO_MAIN_DIR }}" tag
+
+  brances:
+    desc: show repo brances
+    deps:
+      - fetch
+    cmds:
+      - git -C "{{ .NICO_ROOT_REPO_MAIN_DIR }}" branch -r --list "origin/release/*"
