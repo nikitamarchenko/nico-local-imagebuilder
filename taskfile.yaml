@@ -2,7 +2,6 @@
 
 version: "3"
 
-
 vars: {}
 
 tasks:
@@ -40,14 +39,14 @@ tasks:
       - docker tag {{ .IMG }} {{ .REMOTE_IMG }}
       - docker push {{ .REMOTE_IMG }}
 
-  build/runtime/tag/*:
+  build/nico/tag/*:
     desc: build runtime image with tag
     vars:
       TAG: "{{index .MATCH 0}}"
       DIR: "{{ .NICO_ROOT_REPO_DIR }}tag-{{ .TAG }}/"
       BUILD_IMAGE_TAG: "{{ .NICO_BUILD_CONTAINER_IMAGE }}:{{ .TAG }}"
       RUNTIME_BASE_IMAGE_TAG: "{{ .NICO_RUNTIME_BASE_IMAGE }}:{{ .TAG }}"
-      RUNTIME_IMAGE_TAG: "{{ .NICO_RUNTIME_IMAGE }}:{{ .TAG }}"
+      CORE_IMAGE_TAG: "{{ .NICO_CORE_IMAGE }}:{{ .TAG }}"
     cmds:
       - task: worktree/add/tag
         vars:
@@ -61,22 +60,22 @@ tasks:
       - >
         docker build
         -f {{ .DIR }}dev/docker/Dockerfile.release-container-sa-x86_64
-        -t {{ .RUNTIME_IMAGE_TAG }}
+        -t {{ .CORE_IMAGE_TAG }}
         --build-arg VERSION={{ .TAG }}
         --build-arg CONTAINER_BUILD_X86_64={{ .BUILD_IMAGE_TAG }}
         --build-arg CONTAINER_RUNTIME_X86_64={{ .RUNTIME_BASE_IMAGE_TAG }}
         "{{ .DIR }}"
 
-  push/runtime/tag/*:
+  push/nico/tag/*:
     desc: push runtime image to remote repo
     vars:
-      TAG: "{{index .MATCH 0}}"  
+      TAG: "{{index .MATCH 0}}"
     cmds:
       - task: internal/push
         vars:
-          IMG: "{{ .NICO_RUNTIME_IMAGE }}:{{ .TAG }}"
-          REMOTE_IMG: "{{ .NICO_RUNTIME_REMOTE_IMAGE }}:{{ .TAG }}"
-      
+          IMG: "{{ .NICO_CORE_IMAGE }}:{{ .TAG }}"
+          REMOTE_IMG: "{{ .NICO_CORE_REMOTE_IMAGE }}:{{ .TAG }}"
+
   build/machine-a-tron/tag/*:
     desc: buil machine-a-tron
     vars:
@@ -84,7 +83,7 @@ tasks:
       DIR: "{{ .NICO_ROOT_REPO_DIR }}tag-{{ .TAG }}/"
       BUILD_IMAGE_TAG: "{{ .NICO_BUILD_CONTAINER_IMAGE }}:{{ .TAG }}"
       RUNTIME_BASE_IMAGE_TAG: "{{ .NICO_RUNTIME_BASE_IMAGE }}:{{ .TAG }}"
-      RUNTIME_BUILD_IMAGE_TAG: "{{ .NICO_RUNTIME_IMAGE }}:{{ .TAG }}"
+      RUNTIME_BUILD_IMAGE_TAG: "{{ .NICO_CORE_IMAGE }}:{{ .TAG }}"
     cmds:
       - task: worktree/add/tag
         vars:
@@ -98,12 +97,12 @@ tasks:
       - >
         docker build
         -f Dockerfile.machine-a-tron
-        -t {{ .NICO_RUNTIME_MACHINE_A_TRON_IMAGE }}:{{ .TAG }}
+        -t {{ .NICO_MACHINE_A_TRON_IMAGE }}:{{ .TAG }}
         --build-arg VERSION={{ .TAG }}
         --build-arg CONTAINER_BUILD_X86_64={{ .BUILD_IMAGE_TAG }}
         --build-arg CONTAINER_RUNTIME_X86_64={{ .RUNTIME_BASE_IMAGE_TAG }}
         "{{ .DIR }}"
-  
+
   push/machine-a-tron/tag/*:
     desc: push machine-a-tron to remote repo
     vars:
@@ -111,8 +110,8 @@ tasks:
     cmds:
       - task: internal/push
         vars:
-          IMG: "{{ .NICO_RUNTIME_MACHINE_A_TRON_IMAGE }}:{{ .TAG }}"
-          REMOTE_IMG: "{{ .NICO_RUNTIME_MACHINE_A_TRON_IMAGE_REMOTE_TAG }}:{{ .TAG }}"
+          IMG: "{{ .NICO_MACHINE_A_TRON_IMAGE }}:{{ .TAG }}"
+          REMOTE_IMG: "{{ .NICO_MACHINE_A_TRON_IMAGE_REMOTE_TAG }}:{{ .TAG }}"
 
   fetch:
     desc: fetch main repo
