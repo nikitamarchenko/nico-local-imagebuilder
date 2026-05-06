@@ -2,36 +2,51 @@
 
 version: "3"
 
-vars: {}
+vars:
+  REST_IMAGES:
+    - name: nico-rest-api
+      docker: Dockerfile.carbide-rest-api
+    - name: nico-rest-workflow
+      docker: Dockerfile.carbide-rest-workflow
+    - name: nico-rest-site-manager
+      docker: Dockerfile.carbide-rest-site-manager
+    - name: nico-rest-site-agent
+      docker: Dockerfile.carbide-rest-site-agent
+    - name: nico-rest-db
+      docker: Dockerfile.carbide-rest-db
+    - name: nico-rest-cert-manager
+      docker: Dockerfile.carbide-rest-cert-manager
+    - name: nico-rla
+      docker: Dockerfile.carbide-rla
+    - name: nico-psm
+      docker: Dockerfile.carbide-psm
+    - name: nico-nsm
+      docker: Dockerfile.carbide-nsm
 
 tasks:
-  worktree/add/tag:
-    desc: show repo tags
-    deps:
-      - fetch
+  internal/worktree/add/tag:
+    internal: true
     status:
       - test -d "{{ .DIR }}"
     cmds:
+      - task: internal/fetch
+        vars:
+          REPO_DIR: "{{ .REPO_DIR }}"
       - >
-        git -C "{{ .NICO_ROOT_REPO_MAIN_DIR }}"
-        worktree add --no-lock -f {{ .DIR }} tags/{{ .TAG }}
+        git -C "{{ .REPO_DIR }}" worktree add --no-lock -f {{ .DIR }} tags/{{
+        .TAG }}
       - >
-        git -C "{{ .DIR }}"
-        show HEAD -q
+        git -C "{{ .DIR }}" show HEAD -q
 
   internal/build/base/tag:
     internal: true
     cmds:
       - >
-        docker build
-        -f {{ .DIR }}dev/docker/Dockerfile.build-container-x86_64
-        -t {{ .BUILD_IMAGE_TAG }}
-        "{{ .DIR }}"
+        docker build -f {{ .DIR }}dev/docker/Dockerfile.build-container-x86_64
+        -t {{ .BUILD_IMAGE_TAG }} "{{ .DIR }}"
       - >
-        docker build
-        -f {{ .DIR }}dev/docker/Dockerfile.runtime-container-x86_64
-        -t {{ .RUNTIME_BASE_IMAGE_TAG }}
-        "{{ .DIR }}"
+        docker build -f {{ .DIR }}dev/docker/Dockerfile.runtime-container-x86_64
+        -t {{ .RUNTIME_BASE_IMAGE_TAG }} "{{ .DIR }}"
 
   internal/push:
     internal: true
@@ -39,16 +54,51 @@ tasks:
       - docker tag {{ .IMG }} {{ .REMOTE_IMG }}
       - docker push {{ .REMOTE_IMG }}
 
+  internal/fetch:
+    internal: true
+    silent: true
+    desc: fetch main repo
+    cmd: git -C "{{ .REPO_DIR }}" fetch --tags --all
+
+  internal/tags:
+    internal: true
+    silent: true
+    desc: show repo tags
+    cmds:
+      - task: internal/fetch
+        vars:
+          REPO_DIR: "{{ .REPO_DIR }}"
+      - git -C "{{ .REPO_DIR }}" tag
+
+  internal/branches:
+    internal: true
+    silent: true
+    desc: show repo branches
+    cmds:
+      - task: internal/fetch
+        vars:
+          REPO_DIR: "{{ .REPO_DIR }}"
+      - git -C "{{ .REPO_DIR }}" branch -r --list "origin/release/*"
+
+  worktree/add/tag/core:
+    desc: add worktree for core
+    cmds:
+      - task: internal/worktree/add/tag
+        vars:
+          DIR: "{{ .DIR }}"
+          TAG: "{{ .TAG }}"
+          REPO_DIR: "{{ .NICO_CORE_ROOT_MAIN_DIR }}"
+
   build/nico/tag/*:
     desc: build runtime image with tag
     vars:
       TAG: "{{index .MATCH 0}}"
-      DIR: "{{ .NICO_ROOT_REPO_DIR }}tag-{{ .TAG }}/"
-      BUILD_IMAGE_TAG: "{{ .NICO_BUILD_CONTAINER_IMAGE }}:{{ .TAG }}"
-      RUNTIME_BASE_IMAGE_TAG: "{{ .NICO_RUNTIME_BASE_IMAGE }}:{{ .TAG }}"
+      DIR: "{{ .NICO_CORE_ROOT_REPO_DIR }}tag-{{ .TAG }}/"
+      BUILD_IMAGE_TAG: "{{ .NICO_CORE_BUILD_CONTAINER_IMAGE }}:{{ .TAG }}"
+      RUNTIME_BASE_IMAGE_TAG: "{{ .NICO_CORE_RUNTIME_BASE_IMAGE }}:{{ .TAG }}"
       CORE_IMAGE_TAG: "{{ .NICO_CORE_IMAGE }}:{{ .TAG }}"
     cmds:
-      - task: worktree/add/tag
+      - task: worktree/add/tag/core
         vars:
           TAG: "{{ .TAG }}"
           DIR: "{{ .DIR }}"
@@ -58,13 +108,11 @@ tasks:
           BUILD_IMAGE_TAG: "{{ .BUILD_IMAGE_TAG }}"
           RUNTIME_BASE_IMAGE_TAG: "{{ .RUNTIME_BASE_IMAGE_TAG }}"
       - >
-        docker build
-        -f {{ .DIR }}dev/docker/Dockerfile.release-container-sa-x86_64
-        -t {{ .CORE_IMAGE_TAG }}
-        --build-arg VERSION={{ .TAG }}
-        --build-arg CONTAINER_BUILD_X86_64={{ .BUILD_IMAGE_TAG }}
-        --build-arg CONTAINER_RUNTIME_X86_64={{ .RUNTIME_BASE_IMAGE_TAG }}
-        "{{ .DIR }}"
+        docker build -f {{ .DIR
+        }}dev/docker/Dockerfile.release-container-sa-x86_64 -t {{
+        .CORE_IMAGE_TAG }} --build-arg VERSION={{ .TAG }} --build-arg
+        CONTAINER_BUILD_X86_64={{ .BUILD_IMAGE_TAG }} --build-arg
+        CONTAINER_RUNTIME_X86_64={{ .RUNTIME_BASE_IMAGE_TAG }} "{{ .DIR }}"
 
   push/nico/tag/*:
     desc: push runtime image to remote repo
@@ -80,12 +128,12 @@ tasks:
     desc: buil machine-a-tron
     vars:
       TAG: "{{index .MATCH 0}}"
-      DIR: "{{ .NICO_ROOT_REPO_DIR }}tag-{{ .TAG }}/"
-      BUILD_IMAGE_TAG: "{{ .NICO_BUILD_CONTAINER_IMAGE }}:{{ .TAG }}"
-      RUNTIME_BASE_IMAGE_TAG: "{{ .NICO_RUNTIME_BASE_IMAGE }}:{{ .TAG }}"
+      DIR: "{{ .NICO_CORE_ROOT_REPO_DIR }}tag-{{ .TAG }}/"
+      BUILD_IMAGE_TAG: "{{ .NICO_CORE_BUILD_CONTAINER_IMAGE }}:{{ .TAG }}"
+      RUNTIME_BASE_IMAGE_TAG: "{{ .NICO_CORE_RUNTIME_BASE_IMAGE }}:{{ .TAG }}"
       RUNTIME_BUILD_IMAGE_TAG: "{{ .NICO_CORE_IMAGE }}:{{ .TAG }}"
     cmds:
-      - task: worktree/add/tag
+      - task: worktree/add/tag/core
         vars:
           TAG: "{{ .TAG }}"
           DIR: "{{ .DIR }}"
@@ -95,13 +143,10 @@ tasks:
           BUILD_IMAGE_TAG: "{{ .BUILD_IMAGE_TAG }}"
           RUNTIME_BASE_IMAGE_TAG: "{{ .RUNTIME_BASE_IMAGE_TAG }}"
       - >
-        docker build
-        -f Dockerfile.machine-a-tron
-        -t {{ .NICO_MACHINE_A_TRON_IMAGE }}:{{ .TAG }}
-        --build-arg VERSION={{ .TAG }}
-        --build-arg CONTAINER_BUILD_X86_64={{ .BUILD_IMAGE_TAG }}
-        --build-arg CONTAINER_RUNTIME_X86_64={{ .RUNTIME_BASE_IMAGE_TAG }}
-        "{{ .DIR }}"
+        docker build -f Dockerfile.machine-a-tron -t {{
+        .NICO_MACHINE_A_TRON_IMAGE }}:{{ .TAG }} --build-arg VERSION={{ .TAG }}
+        --build-arg CONTAINER_BUILD_X86_64={{ .BUILD_IMAGE_TAG }} --build-arg
+        CONTAINER_RUNTIME_X86_64={{ .RUNTIME_BASE_IMAGE_TAG }} "{{ .DIR }}"
 
   push/machine-a-tron/tag/*:
     desc: push machine-a-tron to remote repo
@@ -113,23 +158,64 @@ tasks:
           IMG: "{{ .NICO_MACHINE_A_TRON_IMAGE }}:{{ .TAG }}"
           REMOTE_IMG: "{{ .NICO_MACHINE_A_TRON_IMAGE_REMOTE_TAG }}:{{ .TAG }}"
 
-  fetch:
-    silent: true
-    desc: fetch main repo
-    cmd: git -C "{{ .NICO_ROOT_REPO_MAIN_DIR }}" fetch --tags --all
-
-  tags:
+  tags/nico:
     silent: true
     desc: show repo tags
-    deps:
-      - fetch
     cmds:
-      - git -C "{{ .NICO_ROOT_REPO_MAIN_DIR }}" tag
+      - task: internal/tags
+        vars:
+          REPO_DIR: "{{ .NICO_CORE_ROOT_MAIN_DIR }}"
 
-  brances:
+  branches/nico:
     silent: true
-    desc: show repo brances
-    deps:
-      - fetch
+    desc: show repo branches
     cmds:
-      - git -C "{{ .NICO_ROOT_REPO_MAIN_DIR }}" branch -r --list "origin/release/*"
+      - task: internal/branches
+        vars:
+          REPO_DIR: "{{ .NICO_CORE_ROOT_MAIN_DIR }}"
+
+  worktree/add/tag/rest:
+    desc: add worktree for core
+    cmds:
+      - task: internal/worktree/add/tag
+        vars:
+          DIR: "{{ .DIR }}"
+          TAG: "{{ .TAG }}"
+          REPO_DIR: "{{ .NICO_REST_ROOT_MAIN_DIR }}"
+
+  build/rest/tag/*:
+    desc: buil rest
+    vars:
+      TAG: "{{index .MATCH 0}}"
+      DIR: "{{ .NICO_REST_ROOT_REPO_DIR }}tag-{{ .TAG }}/"
+      DOCKERFILE_DIR: "{{ .DIR }}docker/production"
+    cmds:
+      - task: worktree/add/tag/rest
+        vars:
+          TAG: "{{ .TAG }}"
+          DIR: "{{ .DIR }}"
+      - for:
+          var: REST_IMAGES
+        cmd: >
+          docker build -t {{ .NICO_REST_IMAGE }}/{{ .ITEM.name }}:{{ .TAG }} -f
+          {{ .DOCKERFILE_DIR }}/{{ .ITEM.docker }} {{ .DIR }}
+
+  push/rest/tag/*:
+    desc: push rest to remote repo
+    vars:
+      TAG: "{{index .MATCH 0}}"
+    cmds:
+      - for:
+          var: REST_IMAGES
+        task: internal/push
+        vars:
+          IMG: "{{ .NICO_REST_IMAGE }}/{{ .ITEM.name }}:{{ .TAG }}"
+          REMOTE_IMG: "{{ .NICO_REST_REMOTE_IMAGE }}/{{ .ITEM.name }}:{{ .TAG }}"
+
+  branches/rest:
+    silent: true
+    desc: show repo branches
+    cmds:
+      - task: internal/branches
+        vars:
+          REPO_DIR: "{{ .NICO_REST_ROOT_MAIN_DIR }}"
